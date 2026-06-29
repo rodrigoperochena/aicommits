@@ -40,7 +40,7 @@ aicommits
 ```
 Short aliases also work: `aicommit`, `aicmt`, `aic`.
 
-Example of what you’ll see:
+### Example of what you’ll see:
 ```
 ? Select files to include in this commit (3 staged total) › Space to select • Enter to confirm
  ◯ README.md
@@ -66,6 +66,18 @@ Example of what you’ll see:
 - AI suggests a message → **use** / **edit** / **cancel**.
 - It commits exactly those files with that message.
 - If other files remain staged, it offers another round.
+
+Edit message:
+```
+✔ What do you want to do? › 📝 Edit message before committing
+
+📝 Edit commit message:
+Enter your full message below.
+Type /done on its own line to save.
+Type /cancel on its own line to cancel.
+
+> 
+```
 
 Explain instead:
 ```bash

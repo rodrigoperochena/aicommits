@@ -4,11 +4,7 @@ loadConfigIntoEnv() // fills process.env from ~/.config/aicommits/config.json if
 
 import { Command } from 'commander'
 import prompts from 'prompts'
-import { spawn } from 'node:child_process'
-import { randomUUID } from 'node:crypto'
-import { promises as fsp } from 'node:fs'
-import os from 'node:os'
-import path from 'node:path'
+import { createInterface } from 'node:readline/promises'
 import { getAICommitMessage, explainDiff } from './ai-utils'
 import { getStagedChanges, getStagedDiffForChanges, commitWithMessageForChanges } from './git-utils'
 
@@ -25,39 +21,35 @@ program
   .description('Generate Git commit messages using DeepSeek AI')
   .version(version);
 
-function editorCommand(): string {
-  return process.env.VISUAL || process.env.EDITOR || (process.platform === 'win32' ? 'notepad' : 'vi')
-}
+async function editMessageMultiline(): Promise<string | null> {
+  console.log('\n📝 Edit commit message:')
+  console.log('Enter your full message below.')
+  console.log('Type /done on its own line to save.')
+  console.log('Type /cancel on its own line to cancel.')
+  console.log('')
 
-function openEditor(filePath: string): Promise<void> {
-  const editor = editorCommand()
-
-  return new Promise((resolve, reject) => {
-    const child = spawn(editor, [filePath], {
-      stdio: 'inherit',
-      shell: true
-    })
-
-    child.on('error', reject)
-    child.on('exit', (code) => {
-      if (code === 0) resolve()
-      else reject(new Error(`Editor exited with code ${code ?? 'unknown'}`))
-    })
+  const rl = createInterface({
+    input: process.stdin,
+    output: process.stdout,
   })
-}
 
-async function editMessageInEditor(initial: string): Promise<string | null> {
-  const filePath = path.join(os.tmpdir(), `aicommits-${randomUUID()}.txt`)
+  const lines: string[] = []
 
   try {
-    await fsp.writeFile(filePath, `${initial.trim()}\n`, 'utf8')
-    console.log(`\n📝 Opening ${editorCommand()} for multiline editing...`)
-    await openEditor(filePath)
+    while (true) {
+      const line = await rl.question('> ')
 
-    const edited = (await fsp.readFile(filePath, 'utf8')).trim()
-    return edited.length ? edited : null
+      if (line === '/done') {
+        const message = lines.join('\n').trim()
+        return message.length ? message : null
+      }
+
+      if (line === '/cancel') return null
+
+      lines.push(line)
+    }
   } finally {
-    await fsp.rm(filePath, { force: true }).catch(() => {})
+    rl.close()
   }
 }
 
@@ -81,9 +73,9 @@ async function maybeEdit(initial: string): Promise<string | null> {
     if (action === 'cancel' || !action) return null;
     if (action === 'use') return current;
 
-    const edited = await editMessageInEditor(current)
+    const edited = await editMessageMultiline()
     if (!edited) {
-      console.log('⚠️ Empty commit message. Returning to options.')
+      console.log('↩️ No edited message saved. Returning to options.')
       continue
     }
 
