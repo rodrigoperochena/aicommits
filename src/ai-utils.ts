@@ -10,7 +10,7 @@ export async function getAICommitMessage(diff: string): Promise<string> {
       'Content-Type': 'application/json',
     },
     body: JSON.stringify({
-      model: 'deepseek-chat',
+      model: 'deepseek-v4-flash',
       messages: [
         {
           role: 'system',
@@ -49,7 +49,7 @@ export async function explainDiff(diff: string): Promise<string> {
       'Content-Type': 'application/json',
     },
     body: JSON.stringify({
-      model: 'deepseek-coder',
+      model: 'deepseek-v4-flash',
       messages: [
         {
           role: 'system',

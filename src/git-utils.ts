@@ -1,4 +1,8 @@
 // Git-related functions
+import { randomUUID } from 'node:crypto';
+import { promises as fsp } from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
 import { $ } from './sh';
 
 export type StagedChange = {
@@ -66,8 +70,15 @@ export async function getStagedDiffForChanges(changes: StagedChange[]): Promise<
 // commit only selected file changes with a message
 export async function commitWithMessageForChanges(message: string, changes: StagedChange[]) {
   const paths = uniquePaths(changes);
+  const messageFile = path.join(os.tmpdir(), `aicommits-message-${randomUUID()}.txt`);
+  const summary = message.split('\n')[0];
 
-  console.log(`\n📦 Committing ${changes.length} staged change(s): "${message}"`);
+  console.log(`\n📦 Committing ${changes.length} staged change(s): "${summary}"`);
 
-  await $`git commit -m ${message} -- ${paths}`.quiet();
+  try {
+    await fsp.writeFile(messageFile, message.trim() + '\n', 'utf8');
+    await $`git commit -F ${messageFile} -- ${paths}`.quiet();
+  } finally {
+    await fsp.rm(messageFile, { force: true }).catch(() => {});
+  }
 }

@@ -4,6 +4,11 @@ loadConfigIntoEnv() // fills process.env from ~/.config/aicommits/config.json if
 
 import { Command } from 'commander'
 import prompts from 'prompts'
+import { spawn } from 'node:child_process'
+import { randomUUID } from 'node:crypto'
+import { promises as fsp } from 'node:fs'
+import os from 'node:os'
+import path from 'node:path'
 import { getAICommitMessage, explainDiff } from './ai-utils'
 import { getStagedChanges, getStagedDiffForChanges, commitWithMessageForChanges } from './git-utils'
 
@@ -20,34 +25,88 @@ program
   .description('Generate Git commit messages using DeepSeek AI')
   .version(version);
 
-async function maybeEdit(initial: string): Promise<string | null> {
-  console.log(`\n🧠 Suggested commit message:\n"${initial}"\n`);
-  const { action } = await prompts({
-    type: 'select',
-    name: 'action',
-    message: 'What do you want to do?',
-    choices: [
-      { title: '✅ Use this message and commit', value: 'use' },
-      { title: '📝 Edit message before committing', value: 'edit' },
-      { title: '❌ Cancel', value: 'cancel' }
-    ],
-    initial: 0
-  });
+function editorCommand(): string {
+  return process.env.VISUAL || process.env.EDITOR || (process.platform === 'win32' ? 'notepad' : 'vi')
+}
 
-  if (action === 'cancel') return null;
+function openEditor(filePath: string): Promise<void> {
+  const editor = editorCommand()
 
-  if (action === 'edit') {
-    const { edited } = await prompts({
-      type: 'text',
-      name: 'edited',
-      message: 'Edit commit message:',
-      initial
-    });
-    const msg = (edited ?? '').trim();
-    return msg.length ? msg : null;
+  return new Promise((resolve, reject) => {
+    const child = spawn(editor, [filePath], {
+      stdio: 'inherit',
+      shell: true
+    })
+
+    child.on('error', reject)
+    child.on('exit', (code) => {
+      if (code === 0) resolve()
+      else reject(new Error(`Editor exited with code ${code ?? 'unknown'}`))
+    })
+  })
+}
+
+async function editMessageInEditor(initial: string): Promise<string | null> {
+  const filePath = path.join(os.tmpdir(), `aicommits-${randomUUID()}.txt`)
+
+  try {
+    await fsp.writeFile(filePath, `${initial.trim()}\n`, 'utf8')
+    console.log(`\n📝 Opening ${editorCommand()} for multiline editing...`)
+    await openEditor(filePath)
+
+    const edited = (await fsp.readFile(filePath, 'utf8')).trim()
+    return edited.length ? edited : null
+  } finally {
+    await fsp.rm(filePath, { force: true }).catch(() => {})
   }
+}
 
-  return initial;
+async function maybeEdit(initial: string): Promise<string | null> {
+  let current = initial.trim()
+  console.log(`\n🧠 Suggested commit message:\n"${current}"\n`);
+
+  while (true) {
+    const { action } = await prompts({
+      type: 'select',
+      name: 'action',
+      message: 'What do you want to do?',
+      choices: [
+        { title: '✅ Use this message and commit', value: 'use' },
+        { title: '📝 Edit message before committing', value: 'edit' },
+        { title: '❌ Cancel', value: 'cancel' }
+      ],
+      initial: 0
+    });
+
+    if (action === 'cancel' || !action) return null;
+    if (action === 'use') return current;
+
+    const edited = await editMessageInEditor(current)
+    if (!edited) {
+      console.log('⚠️ Empty commit message. Returning to options.')
+      continue
+    }
+
+    current = edited
+    console.log(`\n📝 Edited commit message:\n${current}\n`)
+
+    const { confirm } = await prompts({
+      type: 'toggle',
+      name: 'confirm',
+      message: 'Commit with this edited message?',
+      initial: true,
+      active: 'Yes',
+      inactive: 'No'
+    })
+
+    if (confirm) return current
+    if (confirm === false) {
+      console.log('↩️ Not committing yet. Returning to options.')
+      continue
+    }
+
+    return null
+  }
 }
 
 program
