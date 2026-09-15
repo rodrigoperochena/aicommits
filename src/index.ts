@@ -146,6 +146,18 @@ program
         process.exit(0);
       }
 
+      const currentDiff = await getStagedDiffForChanges(picked);
+
+      if (currentDiff !== diff) {
+        console.log(
+          '⚠️ The selected staged changes changed while the commit message was being prepared.'
+        );
+        console.log('Please select the changes again.');
+
+        remaining = await getStagedChanges();
+        continue;
+      }
+
       // 5) Commit exactly those files with that message
       await commitWithMessageForChanges(finalMessage, picked)
 
@@ -237,4 +249,9 @@ program
     process.exit(1)
   })
 
-program.parse();
+program.parseAsync().catch((error) => {
+  const message = error instanceof Error ? error.message : String(error);
+
+  console.error(`❌ ${message}`);
+  process.exitCode = 1;
+});

@@ -28,14 +28,28 @@ export function loadConfigIntoEnv(): void {
 }
 
 export async function setKey(key: string, value: string): Promise<void> {
-  await fsp.mkdir(configDir(), { recursive: true })
+  await fsp.mkdir(configDir(), { 
+    recursive: true,
+    mode: 0o700 
+  })
+
+  await fsp.chmod(configDir(), 0o700)
   let data: Record<string, string> = {}
   try {
     const raw = await fsp.readFile(configPath(), 'utf8')
     data = JSON.parse(raw)
   } catch {}
   data[key] = value
-  await fsp.writeFile(configPath(), JSON.stringify(data, null, 2), 'utf8')
+  await fsp.writeFile(
+    configPath(), 
+    JSON.stringify(data, null, 2),
+    {
+      encoding: 'utf8',
+      mode: 0o600
+    }
+  )
+
+  await fsp.chmod(configPath(), 0o600)
 }
 
 export async function getKey(key: string): Promise<string | undefined> {

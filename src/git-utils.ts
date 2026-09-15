@@ -68,17 +68,111 @@ export async function getStagedDiffForChanges(changes: StagedChange[]): Promise<
 }
 
 // commit only selected file changes with a message
-export async function commitWithMessageForChanges(message: string, changes: StagedChange[]) {
-  const paths = uniquePaths(changes);
-  const messageFile = path.join(os.tmpdir(), `aicommits-message-${randomUUID()}.txt`);
+export async function commitWithMessageForChanges(
+  message: string,
+  changes: StagedChange[]
+) {
+  const selectedPaths = uniquePaths(changes);
+
+  if (!selectedPaths.length) {
+    throw new Error('No staged changes selected.');
+  }
+
+  const selectedPathSet = new Set(selectedPaths);
+
+  // Get every currently staged path so we know which ones must stay
+  // out of this particular commit.
+  const allStagedChanges = await getStagedChanges();
+  const unselectedPaths = uniquePaths(allStagedChanges).filter(
+    (filePath) => !selectedPathSet.has(filePath)
+  );
+
+  // Snapshot the complete real index as a Git tree.
+  //
+  // git write-tree uses the index, not the working tree, so unstaged
+  // changes cannot leak into this snapshot.
+  const stagedTree = (await $`git write-tree`.quiet()).stdout.trim();
+
+  const headExists = await hasHead();
+
+  const temporaryIndex = path.join(
+    os.tmpdir(),
+    `aicommits-index-${randomUUID()}`
+  );
+
+  const messageFile = path.join(
+    os.tmpdir(),
+    `aicommits-message-${randomUUID()}.txt`
+  );
+
   const summary = message.split('\n')[0];
 
-  console.log(`\n📦 Committing ${changes.length} staged change(s): "${summary}"`);
+  console.log(
+    `\n📦 Committing ${changes.length} staged change(s): "${summary}"`
+  );
 
   try {
-    await fsp.writeFile(messageFile, message.trim() + '\n', 'utf8');
-    await $`git commit -F ${messageFile} -- ${paths}`.quiet();
+    await fsp.writeFile(
+      messageFile,
+      message.trim() + '\n',
+      'utf8'
+    );
+
+    await withGitIndex(temporaryIndex, async () => {
+      // Populate the temporary index from the user's staged snapshot.
+      await $`git read-tree ${stagedTree}`.quiet();
+
+      if (unselectedPaths.length) {
+        if (headExists) {
+          // Replace unselected staged paths with their HEAD versions.
+          // This affects only the temporary index.
+          await $`git reset -q HEAD -- ${unselectedPaths}`.quiet();
+        } else {
+          // There is no HEAD during the repository's first commit,
+          // so simply remove the unselected paths from the temp index.
+          await $`git rm --cached -q -f --ignore-unmatch -- ${unselectedPaths}`.quiet();
+        }
+      }
+
+      // No path arguments here.
+      //
+      // Normal `git commit` commits exactly what is in the temporary
+      // index rather than reading current working-tree contents.
+      await $`git commit -F ${messageFile}`.quiet();
+    });
+
+    // Reconcile the selected entries in the user's real index with
+    // the commit that was just created. Working-tree files are untouched,
+    // so any additional unstaged edits remain unstaged.
+    await $`git reset -q HEAD -- ${selectedPaths}`.quiet();
   } finally {
-    await fsp.rm(messageFile, { force: true }).catch(() => {});
+    await Promise.all([
+      fsp.rm(messageFile, { force: true }).catch(() => {}),
+      fsp.rm(temporaryIndex, { force: true }).catch(() => {}),
+      fsp.rm(`${temporaryIndex}.lock`, { force: true }).catch(() => {}),
+    ]);
+  }
+}
+
+async function hasHead(): Promise<boolean> {
+  const result = await $`git rev-parse --verify --quiet HEAD`.nothrow();
+  return result.exitCode === 0;
+}
+
+async function withGitIndex<T>(
+  indexFile: string,
+  callback: () => Promise<T>
+): Promise<T> {
+  const previousIndexFile = process.env.GIT_INDEX_FILE;
+  process.env.GIT_INDEX_FILE = indexFile;
+
+  try {
+    return await callback();
+  } finally {
+    if (previousIndexFile === undefined) {
+      delete process.env.GIT_INDEX_FILE;
+    } else {
+      process.env.GIT_INDEX_FILE = previousIndexFile;
+    }
   }
 }
