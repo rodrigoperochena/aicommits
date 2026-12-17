@@ -19,7 +19,12 @@ export async function getAICommitMessage(diff: string): Promise<string> {
         messages: [
           {
             role: 'system',
-            content: 'You write concise and clear Git commit messages.',
+            content: `You write concise and clear Git commit messages.
+            
+            Return only the commit message as plain text.
+            Start directly with the commit subject.
+            Do not wrap the message in Markdown code fences or quotation marks.
+            Do not include introductions, explanations, or commentary.`,
           },
           {
             role: 'user',
