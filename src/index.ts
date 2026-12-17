@@ -203,8 +203,10 @@ program
       hint: 'Space to select • Enter to confirm'
     });
 
+    if (!picked) return
+
     console.log('🔍 Analyzing staged changes...')
-    const target = (picked && picked.length) ? picked : files;
+    const target = picked.length ? picked : files;
     const diff = await getStagedDiffForChanges(target);
     if (!diff.trim()) {
       console.log('⚠️ Empty diff.');

@@ -1,113 +1,77 @@
 # @taksumaq/aicommits
 
+[![npm version](https://img.shields.io/npm/v/%40taksumaq%2Faicommits?color=blue)](https://www.npmjs.com/package/@taksumaq/aicommits)
+
 **Tiny AI-powered Git commit assistant**
 Generates commit messages (and explanations) for your **staged changes** using the DeepSeek API.
 
-[![npm](https://img.shields.io/npm/v/%40taksumaq%2Faicommits?color=blue)](https://www.npmjs.com/package/@taksumaq/aicommits)
+Choose which staged changes belong in a commit. `aicommits` asks DeepSeek to suggest a [Conventional Commits](https://www.conventionalcommits.org/en/v1.0.0/) message for those changes. Review it, edit it, or cancel before Git creates the commit.
 
----
-
-## Why this CLI?
-- **Lightweight**
-- **Zero-friction UX:** `aicommits` (no subcommand) runs the default **commit** flow.
-- **Focused messages:** scope to the staged files you select.
-- **Explain mode:** `aicommits explain` summarizes what changed.
-- **One-time setup:** stores config at `~/.config/aicommits/config.json` (or `$XDG_CONFIG_HOME/...`).
-
----
+You can also ask for an explanation of the staged changes without committing them.
 
 ## Install
-```bash
-npm i -g @taksumaq/aicommits
-```
-> Requires Node.js 18+. Check with `node --version`.
 
----
+You’ll need Git, Node.js 18 or later, npm, and a [DeepSeek API key](https://platform.deepseek.com/api_keys).
 
-## Configure
-Save your API key (DeepSeek) to your user config:
 ```bash
-aicommits config set DEEPSEEK_API_KEY=sk-your-key
+npm install --global @taksumaq/aicommits
 ```
 
----
+The commands `aicommits`, `aicommit`, `aicmt`, and `aic` all run the same CLI.
 
-## Usage
-Stage changes, then run:
+## Configure DeepSeek
+
+The CLI reads `DEEPSEEK_API_KEY` from your environment first. If you already have it set, you can skip this step.
+
+To save a key for future sessions, replace `YOUR_API_KEY` with your key and run the following command. Your shell may record the command in its history.
+
 ```bash
-git add <files...>
+aicommits config set DEEPSEEK_API_KEY=YOUR_API_KEY
+```
+
+The key is stored in plain text in `~/.config/aicommits/config.json`, or in `$XDG_CONFIG_HOME/aicommits/config.json` if `XDG_CONFIG_HOME` is set. Run `aicommits config path` to see the location.
+
+> **What gets sent to DeepSeek?** Generating a message or an explanation sends a staged Git diff, including file paths, changed lines, and surrounding context. Review it with `git diff --cached` before using the CLI. Keep secrets and code you cannot share out of the request. Cancelling after a suggestion appears prevents the commit, but the API request has already been made.
+
+## Create a commit
+
+Run the CLI from the root of your Git repository. This example stages a README edit and starts the CLI.
+
+```bash
+git add README.md
 aicommits
 ```
-Short aliases also work: `aicommit`, `aicmt`, `aic`.
 
-### Example of what you’ll see:
-```
-? Select files to include in this commit (3 staged total) › Space to select • Enter to confirm
- ◯ README.md
- ◉ package.json
- ◯ src/index.ts
+1. Use the arrow keys to move, **Space** to select files, and **Enter** to confirm.
+2. Review the suggested message. Choose **Use this message and commit**, **Edit message before committing**, or **Cancel**.
+3. If you edit, enter the full replacement message. Type `/done` on its own line to finish or `/cancel` to discard the edit.
 
-🧠 Suggested commit message:
-"Update package.json metadata and dependencies"
+For a change to the setup instructions, you might see a suggestion like this.
 
-- Add description, keywords, author, and publish config
-- Remove dotenv dependency and external build reference
-- Reorganize fields for better readability
-- Specify package manager as bun@1.3.0"
-
-? What do you want to do?
-> ✅ Use this message and commit
-  📝 Edit message before committing
-  ❌ Cancel
-
-📦 Committing 1 file(s): ""Update package.json metadata and dependencies"
-```
-- Checklist of **staged** files → pick one or many.
-- AI suggests a message → **use** / **edit** / **cancel**.
-- It commits exactly those files with that message.
-- If other files remain staged, it offers another round.
-
-Edit message:
-```
-✔ What do you want to do? › 📝 Edit message before committing
-
-📝 Edit commit message:
-Enter your full message below.
-Type /done on its own line to save.
-Type /cancel on its own line to cancel.
-
-> 
+```text
+docs: explain how to configure a DeepSeek API key
 ```
 
-Explain instead:
+Only the staged changes in the selected files go into the commit. If you staged part of a file, the rest stays unstaged. Other staged files stay staged, and the CLI offers to help you create another commit.
+
+## Explain staged changes
+
 ```bash
 aicommits explain
 ```
 
----
-## Update  
-Check installed version:
-```bash
-aicommits --version
-``` 
+Select the files you want to understand and press **Enter**. **Pressing Enter with no files selected sends all staged changes to DeepSeek.** This command prints an explanation without creating a commit.
 
-If not the [latest version](https://github.com/rodrigoperochena/aicommits/releases/latest) run:
-```bash 
-npm update -g @taksumaq/aicommits
-```
----
+## Update
 
-### Useful extras:
+Check your installed version with `aicommits --version`. Use the following command to install the latest release from npm.
+
 ```bash
-aicommits config path                  # see where the config lives
-aicommits config get DEEPSEEK_API_KEY  # print the stored value
-```
-Prefer an env var for a one-off shell?
-```bash
-export DEEPSEEK_API_KEY=sk-override-for-this-shell
+npm install --global @taksumaq/aicommits@latest
 ```
 
----
+[Release notes](https://github.com/rodrigoperochena/aicommits/releases) · [Report an issue](https://github.com/rodrigoperochena/aicommits/issues)
 
 ## License
+
 MIT
